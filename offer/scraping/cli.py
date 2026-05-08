@@ -11,7 +11,8 @@ from offer.scraping.sources.arbeitnow_source import ArbeitnowSource
 from offer.scraping.sources.jobspy_source import JobspySource
 from offer.scraping.sources.remotive_source import RemotiveSource
 
-logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+logging.basicConfig(level=logging.WARNING, format="%(message)s")
+logging.getLogger("offer").setLevel(logging.INFO)
 
 _ALL_SOURCES = {
     "jobspy": JobspySource,
@@ -36,6 +37,7 @@ def main() -> None:
         default=",".join(_ALL_SOURCES),
         help=f"Comma-separated sources to use. Available: {', '.join(_ALL_SOURCES)} (default: all)",
     )
+    parser.add_argument("--descriptions", action="store_true", help="Print full description for each offer")
     args = parser.parse_args()
 
     source_names = [s.strip() for s in args.sources.split(",")]
@@ -69,3 +71,10 @@ def main() -> None:
     headers = ["#", "Title", "Company", "Location", "Source", "Posted", "URL"]
     print(tabulate(rows, headers=headers, tablefmt="simple"))
     print(f"\n{len(deduped)} offers found.")
+
+    if args.descriptions:
+        print()
+        for i, o in enumerate(deduped):
+            print(f"--- [{i + 1}] {o.title} ({o.company}) ---")
+            print(o.description or "(no description)")
+            print()
