@@ -4,12 +4,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth.dependencies import require_ingest_token
+from backend.auth.dependencies import get_current_user, require_ingest_token
 from backend.database import get_session
 from backend.live import live_since
-from backend.models import Company, Job, Outbox
+from backend.models import AppliedJob, Company, Job, Outbox, User
 from backend.schemas import (
-    JobListItem, JobListResponse, JobRequest, JobResponse, StoredJob,
+    JobDetail, JobListItem, JobListResponse, JobRequest, JobResponse, StoredJob,
 )
 from backend.routers.companies import _normalize, _is_empty
 
@@ -113,10 +113,16 @@ async def stored_jobs(session: AsyncSession = Depends(get_session)):
     return [StoredJob(url=url, title=title, company_name=company) for url, title, company in rows]
 
 
-@router.get("/{job_id}", response_model=JobResponse)
-async def get_job(job_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    result = await session.execute(select(Job).where(Job.id == job_id))
-    job = result.scalar_one_or_none()
-    if job is None:
+@router.get("/{job_id}", response_model=JobDetail)
+async def get_job(job_id: uuid.UUID, current_user: User = Depends(get_current_user),
+                  session: AsyncSession = Depends(get_session)):
+    """The job page: the job with its company's id and name, for the link to the company page, and
+    whether the user marked it as applied."""
+    applied = select(AppliedJob.id).where(AppliedJob.job_id == Job.id, AppliedJob.user_id == current_user.id).exists()
+    row = (await session.execute(
+        select(Job, Company.name, applied).join(Company, Job.company_id == Company.id).where(Job.id == job_id)
+    )).one_or_none()
+    if row is None:
         raise HTTPException(status_code=404, detail="not found")
-    return job
+    job, company_name, is_applied = row
+    return JobDetail.model_validate(job).model_copy(update={"company_name": company_name, "applied": is_applied})

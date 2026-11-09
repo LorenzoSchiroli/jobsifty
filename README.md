@@ -56,7 +56,7 @@ Three processes, split so they scale and fail independently:
 
 **Ingestion** runs out-of-process as a scheduled batch (k8s CronJob / EventBridge
 RunTask): scrape a *scope* (`ai`: one OR query per board where it supports one, a title rule for every job, jobs already stored skipped) → fill missing descriptions with trafilatura → parse each
-offer with rules (strip boilerplate sections, regex fields, language detection) → one LLM
+offer with rules (clean the description that is stored and searched by BM25: HTML, scraper escapes, job-board tails; strip boilerplate sections for the chunks, regex fields, language detection) → one LLM
 summary call (NVIDIA → Gemini; skipped when both fail) → embed ≤4 ~400-token chunks plus the summary → `POST` to the backend, then upsert companies with
 what the job boards say about them, and enrich companies until shortly before the next run,
 newest jobs' employers first (two web searches each through a pool of free-tier providers — TinyFish, Exa,
@@ -130,6 +130,19 @@ flowchart TB
 | **Chunks plus an optional LLM summary** | Descriptions run ~1k tokens (p99 ~2.7k), twice the 512-token window of small CPU encoders. Boilerplate sections are stripped by rules and the rest is embedded as ≤4 overlapping chunks, so every job is searchable whatever the LLM does. An LLM summary (from free-tier providers, never Groq's quota) is added as one more chunk when a provider answers: on a blind comparison (8 queries, 732 jobs, 2026-10) the plain chunks ranked worse than the old summary-only index (35 against 44), chunks plus the summary better (45), and only at full coverage: summaries on 45% of the jobs scored 36. k-NN scores a job by its best chunk; the reranker reads the summary, else that best chunk. |
 | **384 dimensions, HNSW + cosine on the Lucene engine** | Small vectors keep index size and HNSW memory low, `multilingual-e5-small` covers the non-English offers, and the Lucene engine needs no native plugin and supports filtered k-NN. |
 | **A `parse=… embed=… retrieve=… rerank=… db=…` timing line per query** | Each stage is logged separately, so a latency regression points at a stage instead of at "search is slow". |
+
+In the web app a result opens the job's page (`/jobs/:id`: title, a link to the company's
+page, the parsed facts, the whole description as plain text, and the original posting); the ↗
+on its right opens the posting itself. The company page (`/companies/:id`) shows what
+enrichment found as a table, leaving out what is unknown, and links the website. The last
+search and its results stay in memory (`frontend/src/state/searchSession.ts`, nothing stored)
+while you visit other pages, and a running search goes on meanwhile; a new search, Stop,
+switching Basic/Agent, logout or a reload clears them. The search tips open from the **?**
+next to the Basic/Agent switch, with a warning not to write personal information in a search. "Mark as applied" on a job's page lists it under **Applied** in the sidebar and leaves it out
+of your next searches, on both the keyword and the k-NN leg, before the nearest chunks are picked;
+Unapply (one, or all after a confirm) brings it back. Focusing the search bar lists your last 5 queries (stored per
+user in `search_history`, query text only); clicking one writes it in the bar, and you run it
+with Search.
 
 ### Advanced search — a tool-calling LangGraph agent (WIP)
 
@@ -238,7 +251,7 @@ could actually still apply to". With `BACKUP_SBOX_*` set, the worker also runs a
 daily `pg_dump` + rclone upload to a Hetzner Storage Box on a 7-day rolling
 retention.
 
-The `jobs_v4` index carries the nested `chunks` (text + embedding + the job's posted date; the reranker
+The `jobs_v5` index carries the nested `chunks` (text + embedding + the job's posted date and id, which the k-NN filter can only read from the chunk; the reranker
 reads the summary chunk, else re-picks the best chunk from them, since hybrid queries drop `inner_hits`), `description` for BM25, `company_name` for the advanced-search prompts, and the keyword/numeric
 fields the filter clauses target — `employment_type`, `location_type`,
 `seniority`, `languages_required`, `is_consulting`, `is_startup`, `industry`,
@@ -474,12 +487,15 @@ Offer sources: `jobspy`, `adzuna`, `arbeitnow`, `freehire` (default: all); what 
 | Endpoint | Notes |
 |----------|-------|
 | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | JWT bearer tokens |
-| `POST /jobs/`, `GET /jobs/`, `GET /jobs/stored`, `GET /jobs/{id}` | Ingestion writes here (`X-Ingest-Token`); a paged list (the backfill reads it) and the live jobs' URL/title/company, which ingestion skips |
-| `POST /companies/`, `GET /companies/pending`, `GET /companies/{id}` | Ingestion writes here (`X-Ingest-Token`); the companies due for enrichment |
+| `POST /jobs/`, `GET /jobs/`, `GET /jobs/stored` | Ingestion writes here (`X-Ingest-Token`); a paged list (the backfill reads it) and the live jobs' URL/title/company, which ingestion skips |
+| `GET /jobs/{id}`, `GET /companies/{id}` | The job page (the job with its company's id and name) and the company page; login required |
+| `POST /companies/`, `GET /companies/pending` | Ingestion writes here (`X-Ingest-Token`); the companies due for enrichment |
 | `POST /jobs/search` | Hybrid search + rerank, `{filters, results}` |
 | `POST /jobs/search/advanced`, `.../resume` | Agent search (WIP): results (`done` / `partial`) or a question (`question`, `thread_id`) |
 | `POST /users/cv/extract`, `POST /users/cv/redact`, `PUT /users/cv`, `GET /users/cv` | CV text from a file, private-info removal, save with a confirm check (empty text deletes it), read |
 | `GET/PUT /me/preference-memory` | Per-user search preferences |
+| `GET /me/applied`, `PUT/DELETE /me/applied/{job_id}`, `DELETE /me/applied` | The jobs marked as applied (left out of the user's searches), mark / unmark one, unmark all |
+| `GET /me/search-history`, `DELETE /me/search-history[/{id}]` | The last 5 search queries (saved when a search starts, both modes), remove one or all |
 | `Accept: application/x-ndjson` | On both searches: one JSON line per step, then the result (the progress line and Stop in the UI) |
 | `GET /health` | Liveness probe for k8s and the ALB |
 
@@ -494,8 +510,8 @@ Most endpoints depend on `get_current_user`.
   seniority, required languages) plus `chunks` JSONB (text + embedding each; the LLM summary chunk is flagged `summary`).
 - **`Outbox`** — transient sync table; `processed_at` is NULL until the worker
   drains it.
-- **`User`**, **`ApplicantProfile`**, **`PreferenceMemory`** —
-  accounts, per-user CV data, and the distilled search preferences.
+- **`User`**, **`ApplicantProfile`**, **`PreferenceMemory`**, **`SearchHistory`**, **`AppliedJob`** —
+  accounts, per-user CV data, the distilled search preferences, the last 5 search queries, and the jobs marked as applied.
 
 Schema changes go through Alembic in `backend/alembic/`. Compose runs
 `alembic upgrade head` at container start; on Kubernetes the bootstrap hook Job

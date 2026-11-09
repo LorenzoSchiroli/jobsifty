@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { login, register } from '../api/auth'
+import { searchSession } from '../state/searchSession'
 
 export default function Login() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -18,6 +19,7 @@ export default function Login() {
       const fn = mode === 'login' ? login : register
       const { access_token } = await fn(username, password)
       localStorage.setItem('access_token', access_token)
+      searchSession.reset()  // a search kept from another account (an expired session) goes
       navigate('/search')
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Something went wrong')

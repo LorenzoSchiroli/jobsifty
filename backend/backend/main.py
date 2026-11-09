@@ -13,6 +13,8 @@ from backend.routers.search import router as search_router
 from backend.routers.auth import router as auth_router
 from backend.routers.cv import router as cv_router
 from backend.routers.preferences import router as preferences_router
+from backend.routers.history import router as history_router
+from backend.routers.applied import router as applied_router
 from backend.routers.search_advanced import router as search_advanced_router
 from backend.search.advanced.agent import build_graph
 from backend.search.models_lifecycle import init_models
@@ -74,6 +76,8 @@ app.include_router(search_router)
 app.include_router(auth_router)
 app.include_router(cv_router)
 app.include_router(preferences_router)
+app.include_router(history_router)
+app.include_router(applied_router)
 app.include_router(search_advanced_router)
 
 

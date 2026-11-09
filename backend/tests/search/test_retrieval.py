@@ -126,3 +126,36 @@ def test_no_hard_filters_is_unchanged():
     # max_age_hours=None: no wall-clock cutoff to differ between the two calls
     f = SearchFilters(semantic_query="ml", location_type="remote", max_age_hours=None)
     assert build_hybrid_query("ml", [0.0] * 384, f) == build_hybrid_query("ml", [0.0] * 384, f, hard=None)
+
+
+def test_excluded_jobs_are_left_out_before_the_knn_and_in_bm25():
+    for strict in (False, True):
+        q = build_hybrid_query("x", [0.0] * 384, SearchFilters(semantic_query="x", max_age_hours=72, strict=strict),
+                               exclude={"b", "a"})
+        bm25, knn_leg = q["query"]["hybrid"]["queries"]
+        cutoff = bm25["bool"]["filter"][0]["range"]["posted_at"]["gte"]
+        assert bm25["bool"]["must_not"] == [{"terms": {"job_id": ["a", "b"]}}]
+        knn = knn_leg["bool"]["must"]["nested"]["query"]["knn"]["chunks.embedding"]
+        assert knn["filter"] == {"bool": {
+            "filter": [{"range": {"chunks.posted_at": {"gte": cutoff}}}],
+            "must_not": [{"terms": {"chunks.job_id": ["a", "b"]}}],
+        }}
+
+
+def test_excluded_jobs_without_an_age_window():
+    q = build_hybrid_query("x", [0.0] * 384, SearchFilters(semantic_query="x", max_age_hours=None), exclude={"a"})
+    knn = q["query"]["hybrid"]["queries"][1]["bool"]["must"]["nested"]["query"]["knn"]["chunks.embedding"]
+    assert knn["filter"] == {"bool": {"filter": [], "must_not": [{"terms": {"chunks.job_id": ["a"]}}]}}
+
+
+def test_nothing_excluded_leaves_the_query_as_it_was():
+    q = build_hybrid_query("x", [0.0] * 384, SearchFilters(semantic_query="x"), exclude=())
+    assert "must_not" not in q["query"]["hybrid"]["queries"][0]["bool"]
+
+
+async def test_hybrid_retrieve_passes_the_exclusion():
+    client = AsyncMock()
+    client.search.return_value = {"hits": {"hits": []}}
+    await hybrid_retrieve(client, [0.0] * 384, SearchFilters(semantic_query="x"), exclude={"a"})
+    body = client.search.call_args.kwargs["body"]
+    assert body["query"]["hybrid"]["queries"][0]["bool"]["must_not"] == [{"terms": {"job_id": ["a"]}}]

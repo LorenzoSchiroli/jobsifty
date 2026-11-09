@@ -102,7 +102,7 @@ async def gather_closest(state: AgentState, ctx: AgentContext, report) -> tuple[
         found = await closest_search(query=_closest_query(state), brief=brief,
                                      max_age_hours=run_window(state, brief), biencoder=ctx.biencoder,
                                      reranker=ctx.reranker, os_client=ctx.os_client,
-                                     session_factory=ctx.session_factory)
+                                     session_factory=ctx.session_factory, exclude=ctx.applied_job_ids)
     except Exception:
         logger.exception("advanced closest-jobs search failed; the run ends with what it found")
         return state, {}

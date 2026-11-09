@@ -27,7 +27,7 @@ _INLINE_HEADING_RE = re.compile(r"^([^:]{2,60}):\s+(.+)$")
 _MARKDOWN_ESCAPE_RE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!&|<>~=$])")
 _HTML_RE = re.compile(r"</?(?:div|p|h\d|span|li|ul|br)\b", re.IGNORECASE)
 _BOARD_TAIL_RE = re.compile(r"(?im)^(?=.{0,120}$).*(?:" + "|".join(BOARD_TAIL_PHRASES) + ").*$")
-_MARKER_LINE_RE = re.compile(r"(?im)^\s*(?:" + "|".join(MARKER_LINES) + r")\s*$")
+_MARKER_LINE_RE = re.compile(r"(?im)^[ \t]*(?:" + "|".join(MARKER_LINES) + r")[ \t]*(?:\n|$)")
 _ROLE_RE = re.compile(r"\b(?:" + "|".join(ROLE_SIGNALS) + ")", re.IGNORECASE)
 _READER_RE = re.compile(r"\b(?:" + "|".join(READER_SIGNALS) + r")\b", re.IGNORECASE)
 _COMPANY_RE = re.compile(r"\b(?:" + "|".join(COMPANY_SIGNALS) + ")", re.IGNORECASE)
@@ -50,6 +50,16 @@ def clean_input(text: str | None) -> str:
     if tail := _BOARD_TAIL_RE.search(text):
         text = text[:tail.start()]
     return _MARKER_LINE_RE.sub("", text)
+
+
+def clean_description(text: str | None) -> str | None:
+    """The description as stored and shown on the job page: still the whole text, but as lines
+    (no HTML), without scraper escapes, the job board's tail or badge lines, and at most one
+    blank line in a row."""
+    if not text:
+        return text
+    lines = [line.rstrip() for line in clean_markdown(clean_input(text)).splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 @dataclass

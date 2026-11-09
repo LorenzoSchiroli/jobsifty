@@ -102,6 +102,12 @@ class JobResponse(BaseModel):
         return v or []
 
 
+class JobDetail(JobResponse):
+    """A job for its page: the stored job plus its company's name, and whether the user marked it as applied."""
+    company_name: str = ""
+    applied: bool = False
+
+
 class JobListItem(BaseModel):
     id: uuid.UUID
     url: str

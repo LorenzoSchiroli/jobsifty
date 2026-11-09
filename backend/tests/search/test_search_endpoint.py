@@ -2,6 +2,7 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.main import app
@@ -164,3 +165,34 @@ async def test_search_runs_cpu_work_in_thread(search_client):
         resp = await ac.post("/jobs/search", json={"query": "q"})
     assert resp.status_code == 200
     assert to_thread.await_count == 2
+
+
+async def test_search_saves_the_query_in_the_history(search_client):
+    from backend.search.history import recent
+
+    ac, mock_os, factory = search_client
+    mock_os.search.return_value = {"hits": {"hits": []}}
+    await ac.post("/jobs/search", json={"query": "  senior ml engineer in Munich  "})
+    async with factory() as session:
+        user_id = (await session.execute(select(User.id))).scalar_one()
+        assert [h.query for h in await recent(session, user_id)] == ["senior ml engineer in Munich"]
+
+
+async def test_search_leaves_out_the_users_applied_jobs(search_client):
+    from backend.models import AppliedJob
+
+    ac, mock_os, factory = search_client
+    async with factory() as session:
+        company = Company(name="acme")
+        session.add(company)
+        await session.flush()
+        job = Job(url="https://ex.com/applied", title="ML Engineer", company_id=company.id)
+        session.add(job)
+        await session.flush()
+        user_id = (await session.execute(select(User.id))).scalar_one()
+        session.add(AppliedJob(user_id=user_id, job_id=job.id))
+        await session.commit()
+    mock_os.search.return_value = {"hits": {"hits": []}}
+    await ac.post("/jobs/search", json={"query": "ml engineer"})
+    body = mock_os.search.call_args.kwargs["body"]
+    assert body["query"]["hybrid"]["queries"][0]["bool"]["must_not"] == [{"terms": {"job_id": [str(job.id)]}}]

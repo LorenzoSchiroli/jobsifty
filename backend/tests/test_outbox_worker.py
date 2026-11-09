@@ -44,8 +44,9 @@ async def test_reconcile_reindexes_changed_job_even_when_present(db_session):
     assert actions[0]["_id"] == str(job.id)
     source = actions[0]["_source"]
     assert source["chunks"] == [
-        {"text": "Engineer\npython", "embedding": [0.1] * 384, "posted_at": source["posted_at"]},
-        {"text": "Engineer\nsummary", "embedding": [0.2] * 384, "posted_at": source["posted_at"], "summary": True},
+        {"text": "Engineer\npython", "embedding": [0.1] * 384, "posted_at": source["posted_at"], "job_id": str(job.id)},
+        {"text": "Engineer\nsummary", "embedding": [0.2] * 384, "posted_at": source["posted_at"], "job_id": str(job.id),
+         "summary": True},
     ]
     assert actions[0]["_source"]["company_name"] == "Acme"
     assert "summary_text" not in actions[0]["_source"]

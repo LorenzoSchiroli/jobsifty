@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
 import { me } from '../api/auth'
-import { searchJobs, startAdvancedSearch, resumeAdvancedSearch, Job, AdvancedResponse, ActiveFilters as Filters } from '../api/search'
+import { searchJobs, startAdvancedSearch, resumeAdvancedSearch } from '../api/search'
+import { searchSession, useSearchSession } from '../state/searchSession'
 import { useSearchMode } from '../hooks/useSearchMode'
 import JobCard from '../components/JobCard'
 import AgentRun from '../components/AgentRun'
 import ActiveFilters from '../components/ActiveFilters'
 import SearchHelp from '../components/SearchHelp'
+import RecentQueries from '../components/RecentQueries'
+import { clearSearchHistory, deleteSearchHistoryItem, getSearchHistory, HistoryItem } from '../api/history'
 import type { SearchMode } from '../hooks/useSearchMode'
 
 // A spinner and the step the search is on; each new step replaces the last.
@@ -24,39 +26,55 @@ export default function Search() {
   const { mode, setMode } = useSearchMode()
   const navigate = useNavigate()
   const [cvPrompt, setCvPrompt] = useState(false)
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Job[]>([])
-  const [filters, setFilters] = useState<Filters | null>(null)  // what the last answer filtered on
-  const [loading, setLoading] = useState(false)
-  const [status, setStatus] = useState('')  // the step the running request is on
-  const [error, setError] = useState('')
-  const [searched, setSearched] = useState(false)
-  const [run, setRun] = useState<AdvancedResponse | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  // The search lives outside the page (state/searchSession.ts), so it is still here after a visit elsewhere.
+  const { query, results, filters, run, loading, status, error, searched } = useSearchSession()
+
+  // The last searches, shown under the bar while it has focus; reloaded on each focus (the
+  // searches save them on the server), filtered to what is typed.
+  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [recentOpen, setRecentOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const typed = query.trim().toLowerCase()
+  const recent = history.filter(h => h.query.toLowerCase().includes(typed) && h.query.trim().toLowerCase() !== typed)
+  const showRecent = recentOpen && recent.length > 0
+
+  const loadHistory = () => getSearchHistory().then(setHistory).catch(() => {})
+
+  // A recent query goes into the bar, not run: the user edits it or presses Search.
+  function pick(q: string) {
+    searchSession.setQuery(q)
+    setRecentOpen(false)
+    setActive(-1)
+    inputRef.current?.focus()
+  }
+
+  async function removeRecent(id: string) {
+    setHistory(h => h.filter(i => i.id !== id))
+    setActive(-1)
+    await deleteSearchHistoryItem(id).catch(loadHistory)
+  }
+
+  async function clearRecent() {
+    setHistory([])
+    setRecentOpen(false)
+    await clearSearchHistory().catch(loadHistory)
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!showRecent) {
+      if (e.key === 'ArrowDown' && recent.length > 0) { setRecentOpen(true); setActive(0); e.preventDefault() }
+      return
+    }
+    if (e.key === 'ArrowDown') { setActive(a => (a + 1) % recent.length); e.preventDefault() }
+    else if (e.key === 'ArrowUp') { setActive(a => (a <= 0 ? recent.length - 1 : a - 1)); e.preventDefault() }
+    else if (e.key === 'Enter' && active >= 0) { pick(recent[active].query); e.preventDefault() }
+    else if (e.key === 'Escape') { setRecentOpen(false); setActive(-1) }
+  }
 
   const pending = run?.status === 'question'
   const closest = mode === 'agent' ? run?.closest ?? [] : []  // agent mode: jobs that miss a requirement, shown apart
-
-  // Runs one request; a newer one (or a mode switch) aborts it, and a response
-  // or error from a request that is no longer current is dropped.
-  async function track<T>(fetch: (signal: AbortSignal, onStatus: (s: string) => void) => Promise<T>,
-                          apply: (data: T) => void) {
-    abortRef.current?.abort()
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
-    setError('')
-    setStatus('Starting')
-    setLoading(true)
-    try {
-      const data = await fetch(ctrl.signal, s => { if (abortRef.current === ctrl) setStatus(s) })
-      if (abortRef.current === ctrl) apply(data)
-    } catch (err: any) {
-      if (abortRef.current !== ctrl || ctrl.signal.aborted || axios.isCancel(err)) return
-      setError(err.response?.data?.detail || 'Search failed')
-    } finally {
-      if (abortRef.current === ctrl) setLoading(false)
-    }
-  }
 
   // Agent mode works without a CV, but matches better with one: say so, also for a stored "agent" choice.
   useEffect(() => {
@@ -64,49 +82,29 @@ export default function Search() {
     me().then(u => { if (!u.has_cv) setCvPrompt(true) }).catch(() => {})
   }, [])
 
+  // Another mode clears the page: results of one mode are not shown under the other.
   const chooseMode = async (m: SearchMode) => {
     setCvPrompt(false)
+    if (m !== mode) searchSession.stop()
     setMode(m)
     if (m === 'agent' && !(await me().then(u => u.has_cv).catch(() => true))) setCvPrompt(true)
   }
 
-  function applyRun(r: AdvancedResponse) {
-    setRun(r)
-    setResults(r.results)
-    setFilters(r.filters)
-  }
-
-  // Aborts the running request and clears the page, as before the search; the server stops the
-  // work (and an agent run deletes its thread), so a question it had asked cannot be answered.
-  function stop() {
-    abortRef.current?.abort()
-    abortRef.current = null
-    setRun(null)
-    setResults([])
-    setFilters(null)
-    setError('')
-    setLoading(false)
-    setSearched(false)
-  }
-
-  useEffect(stop, [mode])
-
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault()
-    setResults([])
-    setFilters(null)
-    setRun(null)
-    setSearched(true)
+    setRecentOpen(false)
+    setActive(-1)
     if (mode === 'basic') {
-      await track((signal, onStatus) => searchJobs(query, onStatus, signal), r => { setResults(r.results); setFilters(r.filters) })
+      await searchSession.start((signal, onStatus) => searchJobs(query, onStatus, signal),
+                                r => searchSession.showResults(r.results, r.filters))
     }
-    else await track((signal, onStatus) => startAdvancedSearch(query, onStatus, signal), applyRun)
+    else await searchSession.start((signal, onStatus) => startAdvancedSearch(query, onStatus, signal), searchSession.showRun)
   }
 
   async function answer(a: string) {
     if (!run) return
     const threadId = run.thread_id
-    await track((signal, onStatus) => resumeAdvancedSearch(threadId, a, onStatus, signal), applyRun)
+    await searchSession.continue((signal, onStatus) => resumeAdvancedSearch(threadId, a, onStatus, signal), searchSession.showRun)
   }
 
   return (
@@ -115,11 +113,23 @@ export default function Search() {
 
       <form onSubmit={handleSearch} className={`search-form${mode === 'agent' ? ' agent' : ''}`}
             style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-        <input className="search-input" value={query} onChange={e => setQuery(e.target.value)} placeholder="e.g. machine learning engineer remote" required />
+        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+          <input ref={inputRef} className="search-input" value={query} placeholder="e.g. machine learning engineer remote" required
+                 role="combobox" aria-expanded={showRecent} aria-controls="recent-searches" aria-autocomplete="list"
+                 aria-activedescendant={showRecent && active >= 0 ? `recent-searches-${active}` : undefined}
+                 onChange={e => { searchSession.setQuery(e.target.value); setRecentOpen(true); setActive(-1) }}
+                 onFocus={() => { setRecentOpen(true); loadHistory() }}
+                 onBlur={() => { setRecentOpen(false); setActive(-1) }}
+                 onKeyDown={onKeyDown} />
+          {showRecent && (
+            <RecentQueries id="recent-searches" items={recent} active={active}
+                           onPick={pick} onDelete={removeRecent} onClear={clearRecent} />
+          )}
+        </div>
         {/* Stop while a request runs: closing it stops the work on the server too. Two keys, so two
             elements: a reused one would be a submit button again by the end of the Stop click, and submit. */}
         {loading
-          ? <button key="stop" type="button" className="search-btn stop-btn" onClick={stop} style={{ whiteSpace: 'nowrap' }}>Stop</button>
+          ? <button key="stop" type="button" className="search-btn stop-btn" onClick={searchSession.stop} style={{ whiteSpace: 'nowrap' }}>Stop</button>
           : <button key="search" type="submit" className="search-btn" style={{ whiteSpace: 'nowrap' }}>Search</button>}
       </form>
 
@@ -141,7 +151,12 @@ export default function Search() {
             </button>
           ))}
         </div>
+        <button type="button" className="help-btn" aria-label="How to search" title="How to search"
+                aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>
+          ?
+        </button>
       </div>
+      <SearchHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {cvPrompt && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', padding: '0.75rem 1rem', marginBottom: '1rem', border: '1px solid #2a2a2a', borderRadius: 8, background: '#141414' }}>
@@ -186,7 +201,6 @@ export default function Search() {
 
       {mode === 'agent' && run && <AgentRun part="searches" run={run} running={loading} onAnswer={answer} />}
 
-      {!query && results.length === 0 && !loading && !pending && <SearchHelp />}
     </div>
   )
 }

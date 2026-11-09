@@ -23,6 +23,7 @@ class AgentContext:
     session_factory: async_sessionmaker
     deadline: float  # a time.monotonic() value
     now: datetime  # timezone-aware; job ages are counted from it
+    applied_job_ids: frozenset[str] = frozenset()  # the user's applied jobs: every search leaves them out
 
     def cv_section(self) -> str:
         """The CV block of the agent and finalize prompts; the CV is optional."""

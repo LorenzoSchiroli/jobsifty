@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { me, UserResponse } from '../api/auth'
+import { searchSession } from '../state/searchSession'
 
 const icon = (d: string) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -13,6 +14,7 @@ const LINKS = [
   { to: '/search', label: 'Search', icon: icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.35-4.35') },
   { to: '/cv', label: 'CV', icon: icon('M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5') },
   { to: '/preferences', label: 'Preferences', icon: icon('M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M7 16v4') },
+  { to: '/applied', label: 'Applied', icon: icon('M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3') },
 ]
 
 export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
@@ -25,6 +27,7 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
 
   const logout = () => {
     localStorage.removeItem('access_token')
+    searchSession.reset()
     navigate('/login')
   }
 

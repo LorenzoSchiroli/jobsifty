@@ -37,7 +37,7 @@ def _build_job_doc(job: Job) -> dict:
         "title": job.title,
         "description": job.description or "",
         "chunks": [
-            {"text": c["text"], "embedding": c["embedding"], "posted_at": posted_at}
+            {"text": c["text"], "embedding": c["embedding"], "posted_at": posted_at, "job_id": str(job.id)}
             | ({"summary": True} if c.get("summary") else {})
             for c in job.chunks or []
         ],

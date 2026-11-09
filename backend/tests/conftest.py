@@ -64,3 +64,10 @@ async def client(engine):
         ) as ac:
             yield ac
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture(scope="function")
+async def user_headers(client):
+    """A registered user's bearer header, for the endpoints behind login."""
+    res = await client.post("/auth/register", json={"username": "reader", "password": "pw"})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}

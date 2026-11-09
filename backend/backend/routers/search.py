@@ -14,6 +14,8 @@ from backend.database import get_session
 from backend.progress import Report, ignore, stream_progress, wants_progress
 from backend.models import Job, User
 from backend.schemas import JobSearchResponse
+from backend.search.history import remember
+from backend.applied import applied_job_ids
 from backend.search.filters import ActiveFilters, SearchFilters, describe
 from backend.search.models_lifecycle import get_biencoder, get_reranker, encode_query
 from backend.search.query_parsing import parse_query
@@ -36,7 +38,8 @@ class SearchResponse(BaseModel):
 
 
 async def _search(query: str, session: AsyncSession, biencoder: SentenceTransformer, reranker: CrossEncoder,
-                  os_client: AsyncOpenSearch, report: Report = ignore) -> SearchResponse:
+                  os_client: AsyncOpenSearch, report: Report = ignore,
+                  exclude: frozenset[str] = frozenset()) -> SearchResponse:
     t0 = time.perf_counter()
 
     filters: SearchFilters = parse_query(query)
@@ -47,7 +50,7 @@ async def _search(query: str, session: AsyncSession, biencoder: SentenceTransfor
     query_embedding: list[float] = await asyncio.to_thread(encode_query, biencoder, filters.semantic_query)
     t2 = time.perf_counter()
 
-    hits = await hybrid_retrieve(os_client, query_embedding, filters)
+    hits = await hybrid_retrieve(os_client, query_embedding, filters, exclude=exclude)
     t3 = time.perf_counter()
 
     report(f"Ranking {len(hits)} match{'' if len(hits) == 1 else 'es'}")
@@ -84,7 +87,11 @@ async def search_jobs(
     os_client: AsyncOpenSearch = Depends(get_opensearch),
 ):
     """The active filters and the ranked jobs; with `Accept: application/x-ndjson`, progress lines
-    first (backend/progress.py)."""
+    first (backend/progress.py). The query goes into the user's search history first; the jobs the
+    user marked as applied are left out."""
+    await remember(session, current_user.id, body.query)
+    applied = await applied_job_ids(session, current_user.id)  # left out of the results
+
     def work(report: Report):
-        return _search(body.query, session, biencoder, reranker, os_client, report)
+        return _search(body.query, session, biencoder, reranker, os_client, report, exclude=applied)
     return stream_progress(work) if wants_progress(request) else await work(ignore)

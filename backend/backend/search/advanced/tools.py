@@ -175,6 +175,7 @@ async def search_jobs(variants: list[SearchVariant], runtime: Runtime) -> Comman
             candidates = await run_variant(
                 variant=variant, brief=brief, search_index=index + 1, biencoder=ctx.biencoder,
                 reranker=ctx.reranker, os_client=ctx.os_client, session_factory=ctx.session_factory,
+                exclude=ctx.applied_job_ids,
             )
         except Exception as e:  # a failed search is reported, the others still run
             logger.exception("advanced search variant failed")

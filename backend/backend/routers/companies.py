@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth.dependencies import require_ingest_token
+from backend.auth.dependencies import get_current_user, require_ingest_token
 from backend.database import get_session
 from backend.models import Company, Job, Outbox
 from backend.live import job_date, live_since
@@ -127,7 +127,7 @@ async def pending_companies(limit: int = Query(10, ge=1, le=500), session: Async
     ]
 
 
-@router.get("/{company_id}", response_model=CompanyResponse)
+@router.get("/{company_id}", response_model=CompanyResponse, dependencies=[Depends(get_current_user)])
 async def get_company(company_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     result = await session.execute(select(Company).where(Company.id == company_id))
     company = result.scalar_one_or_none()

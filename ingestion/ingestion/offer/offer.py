@@ -1,11 +1,13 @@
 import logging
 import time
+from dataclasses import replace
 from tqdm import tqdm
 
 from ingestion.embedder import embed_chunks
 from llmpool.llm import LLMPool
 from ingestion.offer.models import EnrichedOffer
 from ingestion.offer.parsing.parsing import parse_with_text
+from ingestion.offer.parsing.sections import clean_description
 from ingestion.offer.parsing.summary import summarize
 from ingestion.offer.scraping.filters import _fetch_description_from_url
 from ingestion.offer.scraping.models import JobOffer
@@ -18,7 +20,9 @@ logger = logging.getLogger(__name__)
 
 def derive(offer: JobOffer, llm: LLMPool | None = None) -> EnrichedOffer:
     """Parse fields with rules and embed chunks; with `llm`, also a summary chunk
-    (left out when the summary fails)."""
+    (left out when the summary fails). The description is stored cleaned (`clean_description`),
+    so BM25 and the job page read the same text the rules do."""
+    offer = replace(offer, description=clean_description(offer.description))
     extraction, body = parse_with_text(offer)
     return EnrichedOffer(
         title=offer.title,

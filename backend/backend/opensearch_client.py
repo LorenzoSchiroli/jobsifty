@@ -3,10 +3,10 @@ from opensearchpy import AsyncOpenSearch
 
 _client: AsyncOpenSearch | None = None
 
-INDEX_NAME = "jobs_v4"
-# Earlier indexes: `jobs` (single `embedding` vector), `jobs_v2` (no `posted_at`), `jobs_v3` (no job place).
-# Bootstrap drops them and reconcile repopulates INDEX_NAME from Postgres.
-LEGACY_INDEX_NAMES = ("jobs", "jobs_v2", "jobs_v3")
+INDEX_NAME = "jobs_v5"
+# Earlier indexes: `jobs` (single `embedding` vector), `jobs_v2` (no `posted_at`), `jobs_v3` (no job place),
+# `jobs_v4` (no `job_id` on the chunks). Bootstrap drops them and reconcile repopulates INDEX_NAME from Postgres.
+LEGACY_INDEX_NAMES = ("jobs", "jobs_v2", "jobs_v3", "jobs_v4")
 PIPELINE_NAME = "hybrid-pipeline"
 
 _INDEX_BODY = {
@@ -23,8 +23,10 @@ _INDEX_BODY = {
                 "properties": {
                     "text": {"type": "text"},
                     "summary": {"type": "boolean"},
-                    # the job's posted_at again: a knn filter only sees the chunk's own fields
+                    # the job's posted_at and id again: a knn filter only sees the chunk's own
+                    # fields (the age window; the user's applied jobs left out)
                     "posted_at": {"type": "date"},
+                    "job_id": {"type": "keyword"},
                     "embedding": {
                         "type": "knn_vector",
                         "dimension": 384,

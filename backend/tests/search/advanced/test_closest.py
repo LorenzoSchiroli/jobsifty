@@ -137,6 +137,12 @@ async def test_gather_closest_searches_when_too_few_jobs_match(ctx_factory, pool
     assert set(view["pool"]) == {JOB_A, JOB_B, JOB_C} and events == [{"status": "Looking for the closest jobs"}]
 
 
+async def test_gather_closest_leaves_out_the_users_applied_jobs(ctx_factory, pool_state, patched_closest_search):
+    state = {**pool_state, "query": "ml", "searches": []}
+    await gather_closest(state, ctx_factory(applied_job_ids=frozenset({"applied-1"})), lambda _: None)
+    assert patched_closest_search.call_args.kwargs["exclude"] == frozenset({"applied-1"})
+
+
 async def test_gather_closest_keeps_a_stated_window(ctx_factory, pool_state, patched_closest_search):
     week = BriefItem(text="last week", kind="require", source="stated", field="posted_within_days", value=7)
     state = {**pool_state, "brief": Brief(items=[REMOTE, week]).model_dump(), "query": "ml", "searches": []}

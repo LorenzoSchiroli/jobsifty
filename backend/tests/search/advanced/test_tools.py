@@ -93,6 +93,12 @@ async def test_search_adds_to_pool_and_logs(run_tool, patched_run_variant):
     assert out.state["searches"][0]["query"] == "ml"
 
 
+async def test_search_leaves_out_the_users_applied_jobs(run_tool, patched_run_variant, ctx_factory):
+    await run_tool("search_jobs", {"variants": [{"query": "ml"}]}, state=WROTE,
+                   context=ctx_factory(applied_job_ids=frozenset({"applied-1"})))
+    assert patched_run_variant.call_args.kwargs["exclude"] == frozenset({"applied-1"})
+
+
 async def test_search_log_entry_short_ids_and_stream(run_tool, patched_run_variant):
     out = await run_tool(
         "search_jobs",

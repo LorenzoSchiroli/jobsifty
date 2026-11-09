@@ -150,16 +150,17 @@ async def run_variant(
     reranker,
     os_client,
     session_factory,
+    exclude: frozenset[str] = frozenset(),
 ) -> list[Candidate]:
     return await _retrieve(
         variant.filters.to_search_filters(variant.query, variant.max_age_hours),
         hard_filters(brief, loosened=variant.loosened()), search_index=search_index, biencoder=biencoder,
-        reranker=reranker, os_client=os_client, session_factory=session_factory,
+        reranker=reranker, os_client=os_client, session_factory=session_factory, exclude=exclude,
     )
 
 
 async def closest_search(*, query: str, brief: Brief, max_age_hours: int, biencoder, reranker, os_client,
-                         session_factory) -> list[Candidate]:
+                         session_factory, exclude: frozenset[str] = frozenset()) -> list[Candidate]:
     """The search for the jobs closest to the brief: the stated requirements as soft filters (as
     basic search applies a query's filters without "strictly"), so the nearest jobs surface even
     when none meets them all. Its jobs carry search_index 0: no logged search found them."""
@@ -167,15 +168,16 @@ async def closest_search(*, query: str, brief: Brief, max_age_hours: int, bienco
     filters = (stated.model_copy(update={"semantic_query": query, "max_age_hours": max_age_hours}) if stated
                else SearchFilters(semantic_query=query, max_age_hours=max_age_hours))
     return await _retrieve(filters, None, search_index=0, biencoder=biencoder, reranker=reranker,
-                           os_client=os_client, session_factory=session_factory)
+                           os_client=os_client, session_factory=session_factory, exclude=exclude)
 
 
 async def _retrieve(filters: SearchFilters, hard: SearchFilters | None, *, search_index: int, biencoder, reranker,
-                    os_client, session_factory) -> list[Candidate]:
-    """Retrieval, rerank and a Postgres lookup of one search, as candidates."""
+                    os_client, session_factory, exclude: frozenset[str] = frozenset()) -> list[Candidate]:
+    """Retrieval, rerank and a Postgres lookup of one search, as candidates; the jobs in `exclude`
+    (the user's applied ones) are left out."""
     query = filters.semantic_query
     embedding = await asyncio.to_thread(encode_query, biencoder, query)
-    hits = await hybrid_retrieve(os_client, embedding, filters, size=CANDIDATE_WINDOW, hard=hard)
+    hits = await hybrid_retrieve(os_client, embedding, filters, size=CANDIDATE_WINDOW, hard=hard, exclude=exclude)
     ranked = await asyncio.to_thread(rerank_scored, reranker, hits, query, embedding, CANDIDATE_WINDOW)
     ids = [uuid.UUID(hit["_source"]["job_id"]) for hit, _ in ranked]
     async with session_factory() as session:

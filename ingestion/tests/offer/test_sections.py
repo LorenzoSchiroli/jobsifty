@@ -1,4 +1,4 @@
-from ingestion.offer.parsing.sections import classify_heading, clean_markdown, split_sections
+from ingestion.offer.parsing.sections import classify_heading, clean_description, clean_markdown, split_sections
 
 DESCRIPTION = """About Us
 Acme is a leading platform used by millions of customers worldwide.
@@ -76,6 +76,15 @@ def test_html_description_becomes_lines():
 def test_adzuna_salary_tail_and_badges_are_cut():
     description = "AI Engineer\nNUEVO\nBuild agents in Python.\nSalary comparison:\nSimilar jobs ML Engineer 50k"
     assert split_sections(description).kept_text == "AI Engineer\nBuild agents in Python."
+
+
+def test_clean_description_keeps_the_whole_text_without_clutter():
+    description = ("About us\nWe are Acme.\nNEW\n\n\n\n<p>Build agents in Python \\& Go.</p>\n"
+                   "Benefits\nFree lunch.\nSalary comparison:\nSimilar jobs ML Engineer 50k")
+    assert clean_description(description) == (
+        "About us\nWe are Acme.\n\nBuild agents in Python & Go.\n\nBenefits\nFree lunch."
+    )
+    assert clean_description(None) is None
 
 
 def test_a_long_line_mentioning_similar_jobs_is_not_a_tail():

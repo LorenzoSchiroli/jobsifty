@@ -29,6 +29,8 @@ from backend.search.advanced.llm import AgentLLM, get_agent_llm
 from backend.search.advanced.preference_memory import get_memory, update_memory_from_session
 from backend.search.filters import ActiveFilters, window_label
 from backend.search.models_lifecycle import get_biencoder, get_reranker
+from backend.search.history import remember
+from backend.applied import applied_job_ids
 
 router = APIRouter(prefix="/jobs/search/advanced", tags=["search-advanced"])
 logger = logging.getLogger(__name__)
@@ -218,6 +220,7 @@ async def _context(session: AsyncSession, user: User, llm: AgentLLM, biencoder, 
         preference_memory=memory.memory_text if memory else "", llm=llm, biencoder=biencoder,
         reranker=reranker, os_client=os_client, session_factory=get_session_factory(),
         deadline=time.monotonic() + WALL_CLOCK_SECONDS, now=datetime.now(timezone.utc),
+        applied_job_ids=await applied_job_ids(session, user.id),
     )
 
 
@@ -240,6 +243,7 @@ async def start_advanced_search(
     checkpointer=Depends(get_checkpointer),
     graph=Depends(get_agent_graph),
 ) -> AdvancedSearchResponse:
+    await remember(session, current_user.id, body.query)  # the search history: the request, never an answer
     ctx = await _context(session, current_user, llm, biencoder, reranker, os_client)
     thread_id = str(uuid.uuid4())
     payload = {"messages": [("human", body.query)], "user_id": str(current_user.id), "query": body.query,

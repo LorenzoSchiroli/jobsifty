@@ -87,6 +87,12 @@ def test_derive_embeds_kept_text(fake_embedder):
     assert summary is None
 
 
+def test_derive_stores_the_cleaned_description():
+    offer = _make_offer("ML Engineer", description="About us\nNUEVO\nTrain models, 5\\+ years.\nSalary comparison:\nSimilar jobs")
+    assert derive(offer).description == "About us\nTrain models, 5+ years."
+    assert offer.description.startswith("About us\nNUEVO")  # the scraped offer is left as it is
+
+
 def test_derive_adds_the_llm_summary(fake_embedder):
     llm = object()
     with patch("ingestion.offer.offer.summarize", return_value="python, model training") as summarize:

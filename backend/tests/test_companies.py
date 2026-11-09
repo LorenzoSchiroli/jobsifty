@@ -32,17 +32,22 @@ async def test_upsert_company_does_not_overwrite_existing_fields(client):
     assert resp.json()["industry"] == "fintech"
 
 
-async def test_get_company_returns_200(client):
+async def test_get_company_returns_200(client, user_headers):
     create_resp = await client.post("/companies/", json={"name": "Stripe"})
     company_id = create_resp.json()["id"]
-    resp = await client.get(f"/companies/{company_id}")
+    resp = await client.get(f"/companies/{company_id}", headers=user_headers)
     assert resp.status_code == 200
     assert resp.json()["id"] == company_id
 
 
-async def test_get_company_returns_404_when_not_found(client):
-    resp = await client.get("/companies/00000000-0000-0000-0000-000000000000")
+async def test_get_company_returns_404_when_not_found(client, user_headers):
+    resp = await client.get("/companies/00000000-0000-0000-0000-000000000000", headers=user_headers)
     assert resp.status_code == 404
+
+
+async def test_get_company_needs_login(client):
+    company_id = (await client.post("/companies/", json={"name": "Stripe"})).json()["id"]
+    assert (await client.get(f"/companies/{company_id}")).status_code == 401
 
 
 from sqlalchemy import select
