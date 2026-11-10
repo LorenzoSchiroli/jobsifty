@@ -23,6 +23,7 @@ async def test_mark_list_unmark(client, user_headers):
     assert [i["job_id"] for i in items] == [second["id"], first["id"]]
     assert items[0]["title"] == "Engineer 2" and items[0]["company_name"] == "globex"
     assert items[0]["company_id"] == second["company_id"] and items[0]["location"] == "Berlin, Germany"
+    assert items[0]["company_posting_url"] is None
 
     assert (await client.get(f"/jobs/{first['id']}", headers=user_headers)).json()["applied"] is True
     assert (await client.delete(f"/me/applied/{first['id']}", headers=user_headers)).status_code == 204

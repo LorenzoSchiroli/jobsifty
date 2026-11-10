@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppliedJob, getApplied, unmarkAllApplied, unmarkApplied } from '../api/applied'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { safeUrl } from '../utils/format'
+import { postingLink } from '../utils/format'
 
 const DATE = { day: 'numeric', month: 'short', year: 'numeric' } as const
 
@@ -55,7 +55,8 @@ export default function Applied() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
         {jobs?.map(job => {
-          const posting = safeUrl(job.url)
+          const posting = postingLink(job)
+          const postingLabel = posting?.own ? "Open the company's own posting" : 'Open the original posting'
           return (
             <div key={job.job_id} className="applied-row">
               <div className="applied-row-main">
@@ -72,8 +73,8 @@ export default function Applied() {
               </div>
               <div className="applied-row-actions">
                 {posting && (
-                  <a href={posting} target="_blank" rel="noopener noreferrer" className="icon-link"
-                     aria-label={`Open the original posting of ${job.title}`} title="Open the original posting">↗</a>
+                  <a href={posting.href} target="_blank" rel="noopener noreferrer" className="icon-link"
+                     aria-label={`${postingLabel} of ${job.title}`} title={postingLabel}>↗</a>
                 )}
                 <button type="button" onClick={() => unapply(job.job_id)} style={{ fontSize: '0.85rem', padding: '0.35rem 0.8rem' }}>
                   Unapply

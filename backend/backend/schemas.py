@@ -59,6 +59,7 @@ class JobChunk(BaseModel):
 
 class JobRequest(BaseModel):
     url: str
+    company_posting_url: str | None = None
     title: str
     company_name: str
     location: str | None = None
@@ -78,6 +79,7 @@ class JobRequest(BaseModel):
 class JobResponse(BaseModel):
     id: uuid.UUID
     url: str
+    company_posting_url: str | None = None
     company_id: uuid.UUID
     title: str
     location: str | None = None

@@ -9,6 +9,7 @@ from ingestion.offer.models import EnrichedOffer
 from ingestion.offer.parsing.parsing import parse_with_text
 from ingestion.offer.parsing.sections import clean_description
 from ingestion.offer.parsing.summary import summarize
+from ingestion.offer.scraping.company_page import company_posting_url
 from ingestion.offer.scraping.filters import _fetch_description_from_url
 from ingestion.offer.scraping.models import JobOffer
 from ingestion.offer.scraping.scopes import Scope
@@ -21,7 +22,9 @@ logger = logging.getLogger(__name__)
 def derive(offer: JobOffer, llm: LLMPool | None = None) -> EnrichedOffer:
     """Parse fields with rules and embed chunks; with `llm`, also a summary chunk
     (left out when the summary fails). The description is stored cleaned (`clean_description`),
-    so BM25 and the job page read the same text the rules do."""
+    so BM25 and the job page read the same text the rules do. The employer's own page for the
+    job is the board's apply link, else the job's URL itself (freehire lists ATS pages), when
+    either belongs to the company."""
     offer = replace(offer, description=clean_description(offer.description))
     extraction, body = parse_with_text(offer)
     return EnrichedOffer(
@@ -33,6 +36,7 @@ def derive(offer: JobOffer, llm: LLMPool | None = None) -> EnrichedOffer:
         posted_at=offer.posted_at,
         description=offer.description,
         chunks=embed_chunks(offer.title, body, summarize(offer, llm)),
+        company_posting_url=company_posting_url(offer.company, offer.apply_url, offer.url),
         company_info=offer.company_info,
         **extraction.model_dump(),
     )

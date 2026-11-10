@@ -53,4 +53,6 @@ class EnrichedOffer(BaseModel):
     languages_required: list[str] = []
     text_language: str | None = None
     chunks: list[dict] = []
+    # the job on the employer's own site or ATS, when known (`scraping/company_page.py`)
+    company_posting_url: str | None = None
     company_info: dict[str, str] = {}

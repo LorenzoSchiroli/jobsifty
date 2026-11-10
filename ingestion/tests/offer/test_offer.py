@@ -99,3 +99,15 @@ def test_derive_adds_the_llm_summary(fake_embedder):
         derive(_make_offer("ML Engineer"), llm)
     assert summarize.call_args.args[1] is llm
     assert fake_embedder.call_args.args[2] == "python, model training"
+
+
+def test_derive_keeps_the_employers_own_posting():
+    board_link = _make_offer("ML Engineer")
+    board_link.apply_url = "https://jobs.lever.co/acme/1?utm_source=indeed"
+    assert derive(board_link).company_posting_url == "https://jobs.lever.co/acme/1"
+    ats_listing = _make_offer("ML Engineer")
+    ats_listing.url = "https://acme.jobs.personio.de/job/2"
+    assert derive(ats_listing).company_posting_url == "https://acme.jobs.personio.de/job/2"
+    agency = _make_offer("ML Engineer")
+    agency.apply_url = "https://www.hays.de/job/3"
+    assert derive(agency).company_posting_url is None

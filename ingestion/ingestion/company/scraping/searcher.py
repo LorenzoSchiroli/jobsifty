@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from ingestion.company.scraping.providers import SearchPool
-from ingestion.utils.urls import registered_domain, site_root
+from ingestion.utils.urls import name_keys, registered_domain, site_root
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +32,6 @@ _BLOCKED_DOMAINS = {
     "leadiq.com", "rocketreach.co", "tracxn.com", "globaldata.com", "craft.co", "owler.com", "cbinsights.com",
     "signalhire.com", "apollo.io", "theorg.com", "contactout.com", "lusha.com", "datanyze.com", "websummit.com",
 }
-_LEGAL_SUFFIXES = re.compile(
-    r"\(.*?\)|,|\b(?:inc|ltd|llc|plc|gmbh|ag|sa|sas|sarl|srl|spa|bv|nv|oy|ab|as|aps|kg|co|corp|limited|group)\b\.?",
-    re.IGNORECASE,
-)
 _NOT_A_PLACE = re.compile(r"remote|home|thuis|télétravail|anywhere", re.IGNORECASE)
 
 _pool: SearchPool | None = None
@@ -81,13 +77,6 @@ def location_hint(location: str | None) -> str:
     return parts[0] if len(parts) == 1 else f"{parts[0]} {parts[-1]}"
 
 
-def _name_keys(name: str) -> tuple[str, str | None]:
-    """The name squashed for domain matching, plus its first word when distinctive enough."""
-    words = [w for w in re.findall(r"[a-z0-9]+", _LEGAL_SUFFIXES.sub(" ", name.lower())) if len(w) > 1]
-    first = words[0] if words and len(words[0]) >= 5 else None
-    return "".join(words), first
-
-
 def _domain(url: str) -> str:
     return urlparse(url).netloc.lower().removeprefix("www.")
 
@@ -105,7 +94,7 @@ def pick_website(name: str, urls: list[str]) -> str | None:
     small employers are mostly directories and aggregators; leaving the website empty
     beats storing one of those.
     """
-    full, first = _name_keys(name)
+    full, first = name_keys(name)
     if not full:
         return None
     candidates = [u for u in urls if u.startswith("http") and not _is_blocked(u)]

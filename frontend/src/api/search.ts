@@ -13,6 +13,7 @@ export interface Job {
   id: string
   title: string
   url: string
+  company_posting_url: string | null
   location: string | null
   posted_at: string | null
   employment_type: string | null

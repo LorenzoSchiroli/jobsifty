@@ -3,7 +3,8 @@ import client from './client'
 // A job for its page (GET /jobs/{id}): the stored job and its company's id and name.
 export interface JobDetail {
   id: string
-  url: string
+  url: string                         // the job board's page
+  company_posting_url: string | null  // the job on the employer's own site or ATS, when known
   title: string
   company_id: string
   company_name: string

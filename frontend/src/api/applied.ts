@@ -5,6 +5,7 @@ export interface AppliedJob {
   job_id: string
   title: string
   url: string
+  company_posting_url: string | null
   location: string | null
   posted_at: string | null
   company_id: string

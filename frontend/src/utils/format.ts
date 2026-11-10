@@ -56,3 +56,12 @@ export function sourceName(source: string | null): string | null {
   if (!board) return null
   return BOARDS[board] ?? board
 }
+
+// Where a job's ↗ goes: the employer's own posting when known (harder to find than the board's),
+// else the job board's page; `own` says which, for the link's label.
+export function postingLink(job: { url: string; company_posting_url: string | null }): { href: string; own: boolean } | null {
+  const own = safeUrl(job.company_posting_url)
+  if (own) return { href: own, own: true }
+  const board = safeUrl(job.url)
+  return board ? { href: board, own: false } : null
+}

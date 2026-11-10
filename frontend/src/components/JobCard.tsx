@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Job } from '../api/search'
-import { countryName, postedAgo, safeUrl } from '../utils/format'
+import { countryName, postedAgo, postingLink } from '../utils/format'
 
 // The company's country, labelled so it does not read as a second job location; left out when
 // unknown or the same as the job's country, the last part of its location ("Madrid, Spain", "Berlin, BE, DE").
@@ -19,9 +19,11 @@ export default function JobCard({ job }: { job: Job }) {
     ...job.languages_required,
   ].filter(Boolean) as string[]
 
-  const posting = safeUrl(job.url)
+  const posting = postingLink(job)
+  const postingLabel = posting?.own ? "Open the company's own posting" : 'Open the original posting'
 
-  // Two links side by side, not one inside the other: the card opens the job page, the ↗ the posting.
+  // Two links side by side, not one inside the other: the card opens the job page, the ↗ the posting
+  // (the company's own one when known, else the job board's).
   return (
     <div className="job-card">
       <Link to={`/jobs/${job.id}`} className="job-card-main">
@@ -65,8 +67,8 @@ export default function JobCard({ job }: { job: Job }) {
         )}
       </Link>
       {posting && (
-        <a href={posting} target="_blank" rel="noopener noreferrer" className="job-card-ext"
-           aria-label={`Open the original posting of ${job.title}`} title="Open the original posting">
+        <a href={posting.href} target="_blank" rel="noopener noreferrer" className="job-card-ext"
+           aria-label={`${postingLabel} of ${job.title}`} title={postingLabel}>
           ↗
         </a>
       )}

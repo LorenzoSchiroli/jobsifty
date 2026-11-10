@@ -232,3 +232,20 @@ async def test_stored_jobs_lists_jobs_stored_within_the_live_window(client, db_s
     resp = await client.get("/jobs/stored")
     assert resp.status_code == 200
     assert resp.json() == [{"url": "https://example.com/u/0", "title": "Job 0", "company_name": "acme"}]
+
+
+async def test_company_posting_url_is_stored_and_never_wiped(client, user_headers):
+    first = await client.post("/jobs/", json={
+        "url": "https://www.linkedin.com/jobs/view/9", "title": "ML Engineer", "company_name": "Acme",
+        "description": "Build models.", "company_posting_url": "https://jobs.lever.co/acme/9",
+    })
+    job_id = first.json()["id"]
+    assert first.json()["company_posting_url"] == "https://jobs.lever.co/acme/9"
+    # a re-post without it (the backfill, or a board that gave no apply link) keeps it
+    await client.post("/jobs/", json={
+        "url": "https://www.linkedin.com/jobs/view/9", "title": "ML Engineer", "company_name": "Acme",
+        "description": "Build models.",
+    })
+    detail = (await client.get(f"/jobs/{job_id}", headers=user_headers)).json()
+    assert detail["company_posting_url"] == "https://jobs.lever.co/acme/9"
+    assert detail["url"] == "https://www.linkedin.com/jobs/view/9"

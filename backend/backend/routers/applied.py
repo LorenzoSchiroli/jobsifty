@@ -19,6 +19,7 @@ class AppliedJobItem(BaseModel):
     job_id: uuid.UUID
     title: str
     url: str
+    company_posting_url: str | None = None
     location: str | None = None
     posted_at: datetime | None = None
     company_id: uuid.UUID
@@ -36,7 +37,8 @@ async def list_applied(current_user: User = Depends(get_current_user), session: 
         .order_by(AppliedJob.applied_at.desc(), AppliedJob.id)
     )
     return [
-        AppliedJobItem(job_id=job.id, title=job.title, url=job.url, location=job.location, posted_at=job.posted_at,
+        AppliedJobItem(job_id=job.id, title=job.title, url=job.url, company_posting_url=job.company_posting_url,
+                       location=job.location, posted_at=job.posted_at,
                        company_id=job.company_id, company_name=company_name, applied_at=applied_at)
         for applied_at, job, company_name in rows
     ]

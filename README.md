@@ -132,8 +132,14 @@ flowchart TB
 | **A `parse=… embed=… retrieve=… rerank=… db=…` timing line per query** | Each stage is logged separately, so a latency regression points at a stage instead of at "search is slow". |
 
 In the web app a result opens the job's page (`/jobs/:id`: title, a link to the company's
-page, the parsed facts, the whole description as plain text, and the original posting); the ↗
-on its right opens the posting itself. The company page (`/companies/:id`) shows what
+page, the parsed facts, the whole description as plain text, and the postings: the company's
+own one when ingestion found it, then the job board's); the ↗ on its right opens the company's
+own posting when there is one, else the board's. The company's own posting comes from the
+board's "apply elsewhere" link (Indeed; LinkedIn hides it in the job page ingestion already
+downloads) or from the job's URL when the source lists ATS pages (freehire), and is kept only
+when it plainly belongs to the company: its domain carries the company name, or it is on a
+known applicant tracking system (Workday, Greenhouse, Lever, …) with the name in the URL.
+Agencies and other boards fail that check, which is why it is not just "the apply link". The company page (`/companies/:id`) shows what
 enrichment found as a table, leaving out what is unknown, and links the website. The last
 search and its results stay in memory (`frontend/src/state/searchSession.ts`, nothing stored)
 while you visit other pages, and a running search goes on meanwhile; a new search, Stop,
@@ -506,7 +512,7 @@ Most endpoints depend on `get_current_user`.
 - **`Company`** — unique by `name`; enriched with employee count, founded year,
   review score, financial health score (1–5, only with evidence), consulting/startup
   flags, industry, country; `enriched_at` / `enrich_attempts` pace the enrichment retries, and data over a year old is re-enriched and replaced.
-- **`Job`** — unique by `url`; parsed fields (employment type, location type,
+- **`Job`** — unique by `url` (the board's page), plus `company_posting_url` (the employer's own, when found); parsed fields (employment type, location type,
   seniority, required languages) plus `chunks` JSONB (text + embedding each; the LLM summary chunk is flagged `summary`).
 - **`Outbox`** — transient sync table; `processed_at` is NULL until the worker
   drains it.

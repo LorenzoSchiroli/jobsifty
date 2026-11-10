@@ -20,6 +20,9 @@ class JobOffer:
     # What the job board says about the employer: website, linkedin_url, industry,
     # description. Free with the scrape, so it is stored before any search runs.
     company_info: dict[str, str] = field(default_factory=dict)
+    # The board's "apply elsewhere" link (Indeed, LinkedIn), as the board gives it: often the
+    # employer's page, sometimes an agency or another board (`company_page.py` decides).
+    apply_url: str | None = None
 
     def __post_init__(self):
         self.location = clean_location(self.location)

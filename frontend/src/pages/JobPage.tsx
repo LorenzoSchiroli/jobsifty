@@ -9,8 +9,8 @@ import { postedAgo, safeUrl, sourceName } from '../utils/format'
 
 const tag = { fontSize: '0.75rem', background: '#2a2a2a', padding: '0.15rem 0.5rem', borderRadius: 4 } as const
 
-// A job: title, its company (a link to the company page), the parsed facts, the original
-// posting, and the whole description as plain text (React escapes it: no HTML is rendered).
+// A job: title, its company (a link to the company page), the parsed facts, the company's own
+// posting and the job board's (both when known), and the whole description as plain text (React escapes it: no HTML is rendered).
 export default function JobPage() {
   const { id } = useParams()
   const res = useResource(getJob, id)
@@ -38,7 +38,9 @@ export default function JobPage() {
       <BackLink />
       {res.state !== 'ok' ? <PageStatus res={res} what="job" /> : (() => {
         const job = res.data
-        const posting = safeUrl(job.url)
+        const own = safeUrl(job.company_posting_url)
+        const board = safeUrl(job.url)
+        const boardName = sourceName(job.source)
         const tags = [job.employment_type, job.location_type, job.seniority, ...job.languages_required]
           .filter(Boolean) as string[]
         const meta = [job.location, postedAgo(job.posted_at), sourceName(job.source) && `via ${sourceName(job.source)}`].filter(Boolean)
@@ -59,9 +61,15 @@ export default function JobPage() {
               </div>
             )}
             <div style={{ marginTop: '1.25rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              {posting && (
-                <a href={posting} target="_blank" rel="noopener noreferrer" className="primary-link">
-                  Open the original posting ↗
+              {/* the company's own posting first; the board's page beside it (once, when they are the same page) */}
+              {own && (
+                <a href={own} target="_blank" rel="noopener noreferrer" className="primary-link">
+                  Company's own posting ↗
+                </a>
+              )}
+              {board && board !== own && (
+                <a href={board} target="_blank" rel="noopener noreferrer" className={own ? 'secondary-link' : 'primary-link'}>
+                  {own ? `Posting on ${boardName ?? 'the job board'} ↗` : 'Open the original posting ↗'}
                 </a>
               )}
               <button type="button" className={`applied-btn${applied ? ' on' : ''}`} onClick={toggleApplied}

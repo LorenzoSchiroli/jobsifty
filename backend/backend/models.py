@@ -79,6 +79,8 @@ class Job(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     url: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    # the job on the employer's own site or ATS, when ingestion found it (`url` is the board's page)
+    company_posting_url: Mapped[str | None] = mapped_column(Text)
     company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     location: Mapped[str | None] = mapped_column(Text)

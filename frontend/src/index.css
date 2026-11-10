@@ -131,6 +131,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: #3b82f6; color: #fff; text-decoration: none; font-size: 0.95rem;
 }
 .primary-link:hover { background: #2563eb; }
+.secondary-link {
+  display: inline-block; padding: calc(0.45rem - 1px) 1rem; border-radius: 6px; border: 1px solid #3a3a3a;
+  background: #1a1a1a; color: #e5e5e5; text-decoration: none; font-size: 0.95rem;
+}
+.secondary-link:hover { background: #222; border-color: #555; }
 .info-table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
 .info-table th, .info-table td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid #222; }
 .info-table th { width: 38%; font-weight: 500; color: #a3a3a3; }

@@ -423,3 +423,40 @@ def test_jobspy_sites_search_the_scope_or_query():
     assert mock_scraper.scrape.call_args.args[0].search_term == AI.or_query()
     assert mock_scraper.scrape.call_args.args[0].results_wanted == 80
     assert gd.call_args.kwargs["search_term"] == AI.or_query()
+
+
+# --- the employer's own posting: the board's apply link ---
+
+_APPLY_PAGE = (
+    '<html><code id="applyUrl" style="display: none"><!--"https://www.linkedin.com/jobs/view/externalApply/7?'
+    'url=https%3A%2F%2Fjobs%2Elever%2Eco%2Facme%2F123%3Futm_source%3Dlinkedin&amp;urlHash=Ab1"--></code></html>'
+)
+
+
+def test_linkedin_job_keeps_the_apply_link_of_the_page_it_fetched(detail_pauses):
+    from jobspy.linkedin import LinkedIn
+    from ingestion.offer.scraping.sources.jobspy_source import _SkippingLinkedIn
+
+    scraper = _SkippingLinkedIn(AI, StoredJobs())
+    with patch.object(LinkedIn, "_process_job", _fake_process_fetching_details), \
+         patch.object(scraper, "_session_get", return_value=MagicMock(status_code=200, text=_APPLY_PAGE)):
+        post = scraper._process_job(_card("", "ML Engineer"), "7")
+    assert post.job_url_direct == "https://jobs.lever.co/acme/123?utm_source=linkedin"
+
+
+def test_linkedin_easy_apply_job_has_no_apply_link(detail_pauses):
+    from jobspy.linkedin import LinkedIn
+    from ingestion.offer.scraping.sources.jobspy_source import _SkippingLinkedIn
+
+    scraper = _SkippingLinkedIn(AI, StoredJobs())
+    with patch.object(LinkedIn, "_process_job", _fake_process_fetching_details), \
+         patch.object(scraper, "_session_get", return_value=MagicMock(status_code=200, text="<html>no code</html>")):
+        post = scraper._process_job(_card("", "ML Engineer"), "8")
+    assert post.job_url_direct is None
+
+
+def test_board_apply_link_is_carried_on_the_offer():
+    job = _make_job_post("Data Engineer")
+    job.job_url_direct = "https://careers.wolt.com/jobs/1"
+    assert _post_to_offer(job, "indeed").apply_url == "https://careers.wolt.com/jobs/1"
+    assert _post_to_offer(_make_job_post("Data Engineer"), "indeed").apply_url is None

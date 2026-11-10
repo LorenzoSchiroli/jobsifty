@@ -8,6 +8,7 @@ from jobspy import scrape_jobs
 from jobspy.indeed import Indeed
 from jobspy.linkedin import LinkedIn
 from jobspy.model import Country, ScraperInput, Site, DescriptionFormat
+from ingestion.offer.scraping.company_page import linkedin_apply_url
 from ingestion.offer.scraping.filters import is_latin_script, _strip_html
 from ingestion.offer.scraping.models import JobOffer
 from ingestion.offer.scraping.scopes import Scope
@@ -80,13 +81,17 @@ class _SkippingLinkedIn(LinkedIn):
     The first 429 stops LinkedIn for the rest of the run: jobspy would carry on into the
     block, keeping jobs without a description (which the pipeline would then request
     again). The job that got the 429 and every card after it are dropped, so their URLs
-    stay unstored and the next run picks them up. The other sites are separate scrapes."""
+    stay unstored and the next run picks them up. The other sites are separate scrapes.
+
+    The job page fetched for the description also hides the external apply link (jobspy no
+    longer reads it): it is kept as the post's `job_url_direct`, no extra request."""
 
     def __init__(self, scope: Scope, stored: StoredJobs, **kwargs):
         super().__init__(**kwargs)
         self.job_scope = scope
         self.stored = stored
         self.blocked = False
+        self._job_page: str | None = None  # the last job page fetched, for its apply link
         self._session_get = self.session.get
         self.session.get = self._get
 
@@ -96,6 +101,8 @@ class _SkippingLinkedIn(LinkedIn):
         response = self._session_get(*args, **kwargs)
         if response.status_code == 429:
             self.blocked = True
+        elif response.status_code == 200 and "/jobs/view/" in str(args[0] if args else kwargs.get("url", "")):
+            self._job_page = response.text
         return response
 
     def _process_job(self, job_card, job_id, *args):
@@ -109,6 +116,7 @@ class _SkippingLinkedIn(LinkedIn):
                 or self.stored.same_job(title, company)):
             raise _Skipped(f"{_Skipped.__name__}: off-scope or stored")
         time.sleep(random.uniform(*_DETAIL_PAUSE))  # super() fetches the description
+        self._job_page = None
         try:
             post = super()._process_job(job_card, job_id, *args)
         except ValueError as e:
@@ -118,6 +126,8 @@ class _SkippingLinkedIn(LinkedIn):
             raise _Skipped(f"{_Skipped.__name__}: {job_id} gave no job")
         if posted := _card_posted_at(job_card):
             post.date_posted = posted
+        if apply_url := linkedin_apply_url(self._job_page):
+            post.job_url_direct = apply_url
         return post
 
 
@@ -191,6 +201,7 @@ def _df_to_offers(df: pd.DataFrame) -> list[JobOffer]:
             posted_at=posted_at,
             description=_strip_html(raw_desc) or None,
             company_info=_company_info(site, row),
+            apply_url=_text(row.get("job_url_direct")) or None,
         ))
     return results
 
@@ -211,6 +222,7 @@ def _post_to_offer(job, site: str) -> JobOffer:
             "company_url_direct": getattr(job, "company_url_direct", None),
             "company_description": getattr(job, "company_description", None),
         }),
+        apply_url=_text(getattr(job, "job_url_direct", None)) or None,
     )
 
 
