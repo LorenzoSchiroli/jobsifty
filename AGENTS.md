@@ -22,6 +22,8 @@ Other top-level directories:
 
 The autofill feature (Chrome extension + tailorer LangGraph agent that drafted CVs/cover letters and filled application forms) lives on the `autofill` branch, not on `main`.
 
+`extension/` (branch `autofill2`) is a rebuild from scratch, kept minimal: a plain-JS Chrome extension (no build step) whose toolbar popup (title, an Autofill button, a live step line: Reading… / Thinking… / Writing…) reads the application form in every frame (`content.js` `scan()`: label, kind, options), picks a random value per field (`background.js` `pick()`, where an LLM would go) and writes them (`fill()`); it never submits. `extension/try.py` runs it on real pages with Playwright; `extension/README.md` lists the ATSs tried and the known gaps.
+
 [`README.md`](./README.md) is the human-facing counterpart: same architecture, with diagrams and the reasoning behind each choice. Keep the two consistent when behaviour changes.
 
 Ad-hoc CLIs (run from `ingestion/`):

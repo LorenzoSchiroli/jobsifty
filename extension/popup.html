@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 10px 12px; font: 13px system-ui, sans-serif; min-width: 160px; }
+  h1 { font-size: 13px; margin: 0 0 8px; }
+  button { font: 600 14px system-ui, sans-serif; padding: 8px 16px; border-radius: 999px;
+           border: 0; background: #4f46e5; color: #fff; cursor: pointer; }
+  button[disabled] { opacity: .7; cursor: progress; }
+  p { margin: 8px 0 0; color: #555; }
+  p:empty { display: none; }
+  p.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px;
+                   vertical-align: -1px; border: 2px solid #c7c7f5; border-top-color: #4f46e5;
+                   border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<h1>Jobsifty Autofill</h1>
+<button type="button" id="autofill">Autofill</button>
+<p id="status"></p>
+<script src="popup.js"></script>

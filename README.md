@@ -480,6 +480,7 @@ Offer sources: `jobspy`, `adzuna`, `arbeitnow`, `freehire` (default: all); what 
 | `llmpool/` | Shared provider pool and LLM chat providers (ingestion's LLM calls; the agent's providers and their pause state) |
 | `ingestion/` | Pipeline — job scraping, rule-based offer parsing, company enrichment, chunked embedding, POST to the backend |
 | `frontend/` | React (Vite) SPA, served by nginx in Docker/k8s |
+| `extension/` | Minimal Chrome extension: a toolbar popup with one Autofill button that reads the application form, picks random values and writes them (never submits); see its README |
 | `deploy/helm/` | Helm chart for the whole stack + `values-local` / `values-cloud` / `values-hetzner` |
 | `deploy/infra/hetzner/` | OpenTofu — kube-hetzner k3s cluster + Cloudflare records |
 | `deploy/infra/aws/` | OpenTofu — VPC, ALB, ECS Fargate, RDS, OpenSearch Service, EventBridge, budget |
