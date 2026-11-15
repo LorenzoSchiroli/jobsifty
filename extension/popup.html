@@ -6,6 +6,7 @@
   button { font: 600 14px system-ui, sans-serif; padding: 8px 16px; border-radius: 999px;
            border: 0; background: #4f46e5; color: #fff; cursor: pointer; }
   button[disabled] { opacity: .7; cursor: progress; }
+  button.secondary { background: #eef; color: #4f46e5; margin-left: 4px; }
   p { margin: 8px 0 0; color: #555; }
   p:empty { display: none; }
   p.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px;
@@ -15,5 +16,7 @@
 </style>
 <h1>Jobsifty Autofill</h1>
 <button type="button" id="autofill">Autofill</button>
+<button type="button" id="show-job" class="secondary">Show job</button>
 <p id="status"></p>
+<script src="posting/overlay.js"></script>
 <script src="popup.js"></script>

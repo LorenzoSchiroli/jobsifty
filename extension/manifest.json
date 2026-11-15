@@ -3,13 +3,13 @@
   "name": "Jobsifty Autofill",
   "version": "0.1.0",
   "description": "Reads the application form on the page and fills it in one go.",
-  "permissions": ["scripting"],
+  "permissions": ["scripting", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["content.js", "posting/text.js", "posting/read.js"],
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_idle"

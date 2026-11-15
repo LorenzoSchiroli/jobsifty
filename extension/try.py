@@ -170,6 +170,20 @@ def dead_end(page) -> str | None:
     return "blocked" if BLOCKED.search(text) else "closed" if CLOSED.search(text) else None
 
 
+# The job the extension found for the form (report["job"], posting/find.js): where
+# and how, for the summary; the whole of it in <slug>.posting.txt.
+def posting_row(posting: dict | None) -> dict | None:
+    if not posting or "error" in posting:
+        return posting
+    row = {k: posting.get(k) for k in ("found", "source", "title", "company", "location")}
+    return row | {"chars": len(posting.get("description") or ""), "url": posting.get("url")}
+
+
+def posting_text(posting: dict) -> str:
+    facts = [f"{k}: {v}" for k, v in posting.items() if k != "description"]
+    return "\n".join(facts) + "\n\n" + (posting.get("description") or "") + "\n"
+
+
 def try_site(ctx, ext: str, site: dict, out: Path, files: bool) -> dict:
     url = site["url"]
     row = {"url": url, "vendor": site.get("vendor"), "source": site.get("source")}
@@ -180,7 +194,7 @@ def try_site(ctx, ext: str, site: dict, out: Path, files: bool) -> dict:
         report, took = press_autofill(ctx, ext, page, files)
         # no application form: follow Apply, at most twice (a chooser page in between)
         for _ in range(2):
-            if is_application(report.get("fields", [])) or dead_end(page):
+            if is_application(report.get("form", {}).get("fields", [])) or dead_end(page):
                 break
             form_page = click_apply(ctx, page)
             if not form_page:
@@ -189,8 +203,9 @@ def try_site(ctx, ext: str, site: dict, out: Path, files: bool) -> dict:
             row["form_url"] = form_page.url
             page = form_page
             report, took = press_autofill(ctx, ext, page, files)
-        fields = report.get("fields", [])
-        results = {(r["frameId"], r["id"]): r for r in report.get("results", [])}
+        form = report.get("form", {})
+        fields = form.get("fields", [])
+        results = {(r["frameId"], r["id"]): r for r in form.get("results", [])}
         left = {"invalid": [], "empty": []}
         for frame in page.frames:
             try:
@@ -206,10 +221,13 @@ def try_site(ctx, ext: str, site: dict, out: Path, files: bool) -> dict:
             filled=sum(1 for r in results.values() if r.get("ok")),
             failed=[f"{f['kind']}: {f['label'][:60]}" for f in fields
                     if not results.get((f["frameId"], f["id"]), {}).get("ok")
-                    and report.get("values", {}).get(f"{f['frameId']}:{f['id']}") is not None],
+                    and form.get("values", {}).get(f"{f['frameId']}:{f['id']}") is not None],
             **left,
         )
         name = slug(url)
+        row["posting"] = posting_row(report.get("job"))
+        if row["posting"] and "error" not in row["posting"]:
+            (out / f"{name}.posting.txt").write_text(posting_text(report["job"]))
         (out / f"{name}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
         page.screenshot(path=str(out / f"{name}.png"), full_page=True)
         row["report"] = f"{name}.json"
@@ -263,7 +281,9 @@ def main() -> None:
                 summary.flush()
                 score = f"{row.get('filled', 0)}/{row.get('fields', 0)}"
                 misses = len(row.get("failed", [])) + len(row.get("invalid", [])) + len(row.get("empty", []))
-                print(f"{row['status']:8} {score:>6} misses={misses:<3} {row.get('vendor') or '':12} {row['url'][:90]}")
+                p = row.get("posting") or {}
+                job = f"{p.get('found')}/{p.get('source')} {p.get('chars')}" if p.get("found") else "no-posting"
+                print(f"{row['status']:8} {score:>6} misses={misses:<3} {job:28} {row.get('vendor') or '':12} {row['url'][:80]}")
         ctx.close()
 
 

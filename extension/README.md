@@ -16,8 +16,9 @@ Open an application form, click the extension's toolbar icon and press
 | file | role |
 |------|------|
 | `content.js` | runs in every frame. `scan()` reads the form, `fill(values)` writes it |
-| `popup.html` / `popup.js` | the toolbar popup: title, one Autofill button for the active tab, and a line with the current step (Reading… / Thinking… / Writing…, sent by `background.js`) then the result |
-| `background.js` | read → pick → write over all frames of the tab; `pick()` is where an LLM would go |
+| `popup.html` / `popup.js` | the toolbar popup: title, one Autofill button for the active tab, and a line with the current step (Reading the job… / Reading the form… / Thinking… / Writing…, sent by `background.js`) then the result and the job's title; **Show job** opens the job it read in a panel on the page (`posting/overlay.js`; × or Esc closes it) |
+| `background.js` | the job (`posting/find.js`), then the form: read → pick → write over all frames of the tab; `pick()` is where an LLM would go |
+| `posting/` | the job being applied for (below): `read.js` and `text.js` in every frame, `find.js` in the service worker, `overlay.js` the Show job panel |
 
 `scan()` returns one entry per question:
 
@@ -69,6 +70,74 @@ What makes it work on real forms:
   country is picked), so it reads again and fills only what is new, up to 3
   rounds.
 
+## Two reads: the job and the form
+
+Autofill reads two things, and the report has one part for each:
+
+```json
+{"job":  {"title": "…", "company": "…", "description": "…", "found": "remembered", "source": "json-ld"},
+ "form": {"fields": […], "values": {…}, "results": […]}}
+```
+
+- **`job`** is the job being applied for (`posting/`). It belongs to the whole
+  application, not to a page: on page 3 of a multi-page form it is the same
+  job as on page 1, even though no page of the form shows the description.
+- **`form`** is the fields on this page (`content.js`), read, picked and
+  written page by page as before. `pick(field, job)` gets the job, which is
+  what an LLM will answer with.
+
+## The job posting
+
+`job` holds `title`, `company`, `location`, `remote`, `employmentType`,
+`datePosted`, `validThrough`, `salary`, `description` (clean text) and `url`,
+whichever the page states, plus how it was read (`source`: `json-ld`,
+`microdata`, `page`, or `json-ld+page` when the page's text replaced the
+structured description) and where it was found (`found`). The description is
+often not on the form's page, so `posting/find.js` looks in four places, best
+first:
+
+1. **here, structured** (`found: here`): a JSON-LD `JobPosting` (Google for
+   Jobs asks for one, so most ATSs and many career sites ship it) or
+   schema.org microdata (values in `content=""` too, SuccessFactors), in any
+   frame. A listing page with several postings does not count, nor JSON-LD
+   whose title shares no word with the page's heading (a template's stale
+   posting of another job). JSON-LD with raw line breaks or a trailing comma
+   is repaired.
+2. **linked** (`found: linked`): the posting page the form's address points
+   to, fetched and read: `…/apply`, `…/application`, `…/apply/…` (Lever,
+   Workable, Ashby, Workday), `…/c/new` (Recruitee), `…/applications/new`
+   (Teamtailor), Greenhouse's embed iframe.
+3. **remembered** (`found: remembered`): every page that shows a posting
+   reports it, and the service worker keeps the last one per tab
+   (`chrome.storage.session`); a tab opened from another one (Apply opening a
+   new tab) starts with its opener's. That covers the job page before Apply,
+   and the first step of a wizard. Prose read off a page never replaces
+   structured data remembered from the same site (a later step's privacy
+   notice is not the job).
+4. **here, prose** (`source: page`): the deepest element holding 60% of the
+   page's prose (text runs of 25+ characters, links, header, nav, footer and
+   cookie banners left out), kept only when it reads like a job description
+   (500+ characters, two of the words descriptions are made of:
+   responsibilities, requirements, Aufgaben, du bringst mit, wat je gaat
+   doen…).
+
+Structured descriptions are often teasers. On one page, the page's text
+replaces the structured description when it holds its opening and is 1.5×
+longer, or (when the page reads like a job) when the structured one is a
+one-liner under 200 characters or one flat paragraph (Workday). On the
+form's page, a structured description under 1,000 characters is compared
+with the linked and remembered posting of the same title, and the longest
+wins. The company, when no structured data names it, comes from the page
+title ("… at Tensordyne") or `og:site_name`. Facts are decoded (`&amp;`,
+`&#xA3;`) and placeholders dropped (a salary of 0, an employment type "1").
+
+The text is cleaned the same way wherever it comes from (`posting/text.js`):
+one line per block (on the page, what CSS lays out as a block counts too),
+`- ` before list items, a blank line before headings and bold-only
+paragraphs, markdown and written-out `\n` in JSON-LD turned into lines; form
+labels, menus, Apply / Share / Back-to-jobs lines and repeated lines (mobile
+and desktop copies) dropped; at most 20,000 characters.
+
 ## Try it on real pages
 
 ```bash
@@ -78,7 +147,8 @@ uv run --project ../ingestion python try.py URL [URL ...] [--headed] [--browser 
 Opens each URL with the extension loaded, presses Autofill (it opens the
 popup page in a tab of its own and asks for the site's tab to be filled), prints every
 field with its value and whether it stuck, and saves the report and a
-full-page screenshot under `try-out/`. It only presses Autofill: never
+full-page screenshot under `try-out/`, with the job posting it found in
+`<page>.posting.txt`. It only presses Autofill: never
 Submit. Playwright's bundled Chromium must match the installed Playwright
 version; otherwise pass a Chrome for Testing binary with `--browser`.
 

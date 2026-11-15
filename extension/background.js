@@ -1,7 +1,13 @@
-// Read -> pick -> write. Scans every frame of the tab (application forms often
-// sit in an iframe), picks a value per field, writes the values back frame by
-// frame. A write can reveal new fields ("If yes, ...", a survey shown after a
-// country is picked), so it reads again and fills only what is new, a few rounds.
+// Two reads, then the writing:
+//   job:  the job being applied for (posting/): found once per application,
+//         the same on every page of a multi-page form, wherever it is shown
+//   form: the fields on this page: read -> pick -> write. Scans every frame of
+//         the tab (application forms often sit in an iframe), picks a value per
+//         field, writes the values back frame by frame. A write can reveal new
+//         fields ("If yes, ...", a survey shown after a country is picked), so
+//         it reads again and fills only what is new, a few rounds.
+
+import { findPosting } from './posting/find.js';
 
 const ROUNDS = 3;
 
@@ -22,6 +28,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 const progress = (tabId, step) => chrome.runtime.sendMessage({ type: 'progress', tabId, step }).catch(() => {});
 
 async function run(tabId, noFiles = false) {
+  progress(tabId, 'Reading the job…');
+  const job = await findPosting(tabId).catch((e) => ({ error: String(e) }));
+  const form = await fillForm(tabId, job, noFiles);
+  return { job, form };
+}
+
+// The form on this page. `job` is what the answers follow (the LLM's context).
+async function fillForm(tabId, job, noFiles) {
   const fields = [];
   const values = {};
   const results = [];
@@ -33,7 +47,7 @@ async function run(tabId, noFiles = false) {
 
   for (let round = 0; round < ROUNDS; round++) {
     // 1. read
-    progress(tabId, 'Reading…');
+    progress(tabId, 'Reading the form…');
     const scans = await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
       func: () => globalThis.__autofill?.scan() ?? [],
@@ -43,12 +57,12 @@ async function run(tabId, noFiles = false) {
       .filter((f) => !done.has(key(f)) && !done.has(question(f)));
     if (!fresh.length) break;
 
-    // 2. pick (the LLM will go here)
+    // 2. pick (the LLM will go here, with the job)
     progress(tabId, 'Thinking…');
     for (const f of fresh) {
       done.add(key(f)).add(question(f));
       fields.push(f);
-      values[key(f)] = noFiles && f.kind === 'file' ? null : pick(f);
+      values[key(f)] = noFiles && f.kind === 'file' ? null : pick(f, job);
     }
 
     // 3. write
@@ -101,7 +115,8 @@ function text(f) {
 }
 
 // A random option for every choice, dummy text that the input type accepts.
-function pick(f) {
+// `_job` is unused until the LLM picks.
+function pick(f, _job) {
   switch (f.kind) {
     case 'file': return 'cv.pdf';
     case 'checkbox': return true;
