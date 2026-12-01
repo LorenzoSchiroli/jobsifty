@@ -1,19 +1,18 @@
 # Jobsifty
 
-**A job search engine that ranks openings against *you*, not against a keyword.**
+Jobsifty sifts the job market and ranks every opening by how well it fits you: your CV, your preferences and the role you're looking for.
 
-Jobsifty continuously scrapes job offers from several sources, parses each
-posting into structured metadata with rules, adds a short LLM summary, embeds
-it, and serves a hybrid **BM25 + k-NN** search endpoint with **cross-encoder
-reranking**. On top of that sits a LangGraph agent, **Agent mode**: it plans
-its own searches, loosens what you asked for as little as it can when too few
-jobs match, asks before a trade-off you may not accept, and fit-scores 10 jobs
-against your request, your CV (optional) and your remembered preferences.
+Every two hours it scrapes new postings from a few job boards, parses each one
+with rules, adds a short LLM summary and embeds it. Search is hybrid
+(**BM25 + k-NN** in OpenSearch), with a **cross-encoder** reranking the
+results. There is also an **Agent mode**, a LangGraph agent that runs several
+searches on its own, relaxes the request a little when too few jobs match, asks
+before a trade-off you might not accept, and scores 10 jobs against your
+request, your CV (optional) and the preferences it remembers.
 
-It is a full vertical slice, deliberately: scraping and LLM enrichment →
-retrieval and ranking → REST API and SPA → and the same stack deployed two
-different ways, on **self-hosted Kubernetes (Hetzner)** and on **managed AWS ECS
-Fargate**, from one command.
+It covers the whole path, from scraping to search to a REST API and a React
+frontend, and the same stack can be deployed two ways with one command: on
+**Kubernetes on Hetzner** or on **AWS ECS Fargate**.
 
 | | |
 |---|---|
